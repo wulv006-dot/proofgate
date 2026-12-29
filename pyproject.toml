@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proofgate"
+version = "0.1.0"
+description = "Six-tier proof gates, fail-closed idempotent receipts, and blind commit-reveal multi-model review for AI coding agents."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "wulv006-dot"}]
+keywords = ["ai-agents", "ci-cd", "verification", "multi-model", "idempotency"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.urls]
+Homepage = "https://github.com/wulv006-dot/proofgate"
+Repository = "https://github.com/wulv006-dot/proofgate"
+
+[project.scripts]
+proofgate = "proofgate.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["proofgate*"]
+
+[tool.setuptools.package-data]
+proofgate = ["web/*"]

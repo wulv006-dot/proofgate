@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ProofGate — Interactive Verification Playground</title>
+<style>
+  :root { --bg:#090d16; --panel:#111827; --panel2:#162033; --line:#23324d; --tx:#e5edf8; --mu:#8ca0bc; --cy:#22d3ee; --em:#34d399; --am:#fbbf24; --ro:#f43f5e; --pu:#a78bfa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:radial-gradient(circle at 18% 0%,#132541 0%,var(--bg) 52%); color:var(--tx); }
+  .shell { max-width:1240px; margin:0 auto; padding:20px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:20px; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:22px; letter-spacing:.3px; }
+  .sub { color:var(--mu); font-size:12px; margin-top:4px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  h2 { margin:0 0 10px; font-size:15px; color:#dbe6f5; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  input, select, textarea { background:var(--panel2); color:var(--tx); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font-size:12px; }
+  textarea { width:100%; font-family:ui-monospace,monospace; }
+  .btn { background:var(--panel2); color:var(--tx); border:1px solid var(--line); padding:7px 12px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; }
+  .btn-cy { background:rgba(34,211,238,.12); border-color:rgba(34,211,238,.5); color:var(--cy); }
+  .btn-em { background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.5); color:var(--em); }
+  .btn-ro { background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.5); color:#fda4af; }
+  .tiers { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
+  .t-chip { padding:5px 10px; border-radius:5px; font-size:11px; font-family:ui-monospace,monospace; border:1px solid var(--line); background:#0c1322; color:var(--mu); }
+  .t-chip.ok { border-color:var(--em); color:var(--em); background:rgba(52,211,153,.1); }
+  pre { background:#090d16; border:1px solid #1e2d47; border-radius:8px; padding:10px; font-size:11px; color:#93c5fd; white-space:pre-wrap; max-height:220px; overflow:auto; margin:8px 0 0; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:700; }
+  .p-ok { color:var(--em); background:rgba(52,211,153,.12); }
+  .p-bad { color:var(--ro); background:rgba(244,63,94,.12); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div>
+      <h1>ProofGate · Live Playground</h1>
+      <div class="sub">Stop AI agents from claiming "PR merged = done". Test 6-tier proof gates, fail-closed receipts, and blind commit-reveal review.</div>
+    </div>
+    <span class="pill p-ok">MIT Open-Core · Zero Dependencies</span>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>1. Six-Tier Proof Gate (Anti-Hallucination)</h2>
+      <div class="row">
+        <input id="relId" value="rel-demo-01" placeholder="Release ID"/>
+        <select id="relTarget">
+          <option value="T4">Require T4_DEPLOYED_READBACK</option>
+          <option value="T5" selected>Require T5_NATURAL_CYCLE</option>
+          <option value="T6">Require T6_BUSINESS_ACCEPTANCE</option>
+        </select>
+        <button class="btn btn-cy" id="btnCreateGate">Create Gate</button>
+      </div>
+      <div class="row">
+        <button class="btn" data-att="T1">Attest T1</button>
+        <button class="btn" data-att="T2">Attest T2</button>
+        <button class="btn" data-att="T3">Attest T3 (Merged)</button>
+        <button class="btn btn-em" data-att="T4">Attest T4 (Readback)</button>
+        <button class="btn btn-em" data-att="T5">Attest T5 (Cycle)</button>
+        <button class="btn btn-cy" id="btnVerifyGate">Verify</button>
+      </div>
+      <div class="tiers" id="tierChips"></div>
+      <pre id="gateOut">Click "Create Gate", attest T1–T3, and watch Verify block premature completion.</pre>
+    </section>
+
+    <section class="panel">
+      <h2>2. Fail-Closed Idempotency Guard</h2>
+      <div class="row">
+        <input id="opId" value="op-billing-001" placeholder="Operation ID"/>
+        <input id="opHash" value="sha256_abc" placeholder="Target Hash"/>
+      </div>
+      <div class="row">
+        <button class="btn btn-cy" id="btnCheckOp">Check Allow Write</button>
+        <button class="btn btn-ro" id="btnMarkUnknown">Record UNKNOWN</button>
+        <button class="btn btn-em" id="btnMarkConfirmed">Record CONFIRMED</button>
+        <button class="btn" id="btnMarkSafe">Record FAILED_SAFE</button>
+      </div>
+      <pre id="rcptOut">When status is PENDING or UNKNOWN, ProofGate refuses duplicate writes (exit code 3).</pre>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>3. Commit-Reveal Blind Multi-Model Review</h2>
+    <div class="row">
+      <input id="revId" value="rv-arch-01" placeholder="Review ID"/>
+      <button class="btn btn-cy" id="btnInitRev">Init 3-Model Blind Quorum (alpha, beta, gamma)</button>
+      <button class="btn btn-em" id="btnConvergeRev">Attempt Reveal &amp; Converge</button>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px">
+      <div>
+        <textarea id="revAlpha" rows="4">- Race condition in webhook retry handler
+- Risk: unverified rollback migration script
+- Add idempotency key unique index</textarea>
+        <button class="btn" style="margin-top:4px" data-sub="alpha">Seal Alpha</button>
+      </div>
+      <div>
+        <textarea id="revBeta" rows="4">- Race condition in webhook retry handler
+- Risk: missing timeout on outbound proxy
+- Expose read-only health endpoint</textarea>
+        <button class="btn" style="margin-top:4px" data-sub="beta">Seal Beta</button>
+      </div>
+      <div>
+        <textarea id="revGamma" rows="4">- Add idempotency key unique index
+- Counter-evidence: retry storms happen on 502 spikes
+- Keep audit log append-only</textarea>
+        <button class="btn" style="margin-top:4px" data-sub="gamma">Seal Gamma</button>
+      </div>
+    </div>
+    <pre id="revOut">Try clicking "Attempt Reveal" before all 3 models seal — ProofGate refuses early peeking (HTTP 409).</pre>
+  </section>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
