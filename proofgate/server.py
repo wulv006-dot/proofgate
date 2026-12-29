@@ -61,11 +61,11 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, db_path: Path | Non
                 return self._send_json(400, {"error": str(e)})
             try:
                 if p == "/api/gate/create":
-                    return self._send_json(201, ledger.create_gate(body["release_id"], body.get("target_tier", "T5"), body.get("title", "")))
+                    return self._send_json(201, ledger.create_gate(body["release_id"], body.get("target_tier", "T5"), body.get("title", ""), reset=bool(body.get("reset", True))))
                 if p == "/api/gate/attest":
-                    return self._send_json(200, ledger.attest_gate(body["release_id"], body["tier"], body.get("evidence", "verified"), body.get("actor", "demo")))
+                    return self._send_json(200, ledger.attest_gate(body["release_id"], body["tier"], body.get("evidence", ""), body.get("actor", "demo")))
                 if p == "/api/gate/verify":
-                    return self._send_json(200, ledger.verify_gate(body["release_id"], check_files=False))
+                    return self._send_json(200, ledger.verify_gate(body["release_id"], check_files=True))
                 if p == "/api/receipt/check":
                     return self._send_json(200, ledger.check_receipt(body["operation_id"], body.get("target_hash", "h1")))
                 if p == "/api/receipt/record":

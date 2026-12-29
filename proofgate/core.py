@@ -48,11 +48,23 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file_or_text(evidence: str) -> tuple[str, str]:
-    p = Path(evidence)
+def sha256_file_or_text(evidence: str, allow_inline: bool = False) -> tuple[str, str]:
+    raw = str(evidence or "").strip()
+    if raw.startswith("inline:"):
+        note = raw[len("inline:"):].strip()
+        if not note:
+            raise ValueError("Inline evidence note cannot be empty")
+        return sha256_bytes(note.encode("utf-8")), "inline"
+    p = Path(raw)
     if p.is_file():
         return sha256_bytes(p.read_bytes()), str(p.resolve())
-    return sha256_bytes(evidence.encode("utf-8")), "inline"
+    if allow_inline:
+        if not raw:
+            raise ValueError("Evidence text cannot be empty")
+        return sha256_bytes(raw.encode("utf-8")), "inline"
+    raise FileNotFoundError(
+        f"Evidence file not found: '{raw}'. Pass an existing file path, or prefix intentional notes with 'inline:'."
+    )
 
 
 class ProofLedger:
@@ -118,19 +130,24 @@ class ProofLedger:
             )
 
     # ---------- 1. Six-Tier Proof Gate ----------
-    def create_gate(self, release_id: str, target_tier: str, title: str = "") -> dict[str, Any]:
+    def create_gate(self, release_id: str, target_tier: str, title: str = "", reset: bool = False) -> dict[str, Any]:
         tier = normalize_tier(target_tier)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._conn() as c:
+            existing = c.execute("SELECT 1 FROM gates WHERE release_id=?", (release_id,)).fetchone()
+            if existing and not reset:
+                raise ValueError(f"Gate '{release_id}' already exists. Pass reset=True to clear stale attestations.")
+            if existing and reset:
+                c.execute("DELETE FROM gate_attestations WHERE release_id=?", (release_id,))
             c.execute(
                 "INSERT OR REPLACE INTO gates VALUES (?,?,?,?)",
                 (release_id, title or release_id, tier, now),
             )
         return self.verify_gate(release_id)
 
-    def attest_gate(self, release_id: str, tier: str, evidence: str, actor: str = "agent") -> dict[str, Any]:
+    def attest_gate(self, release_id: str, tier: str, evidence: str, actor: str = "agent", allow_inline: bool = False) -> dict[str, Any]:
         t = normalize_tier(tier)
-        digest, ref = sha256_file_or_text(evidence)
+        digest, ref = sha256_file_or_text(evidence, allow_inline=allow_inline)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._conn() as c:
             row = c.execute("SELECT 1 FROM gates WHERE release_id=?", (release_id,)).fetchone()
@@ -222,11 +239,15 @@ class ProofLedger:
         st = status.strip().upper()
         if st not in ("PENDING", "CONFIRMED", "UNKNOWN", "FAILED_SAFE"):
             raise ValueError("status must be PENDING | CONFIRMED | UNKNOWN | FAILED_SAFE")
+        clean_detail = detail.strip()
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._conn() as c:
+            prev = c.execute("SELECT status FROM receipts WHERE operation_id=?", (operation_id,)).fetchone()
+            if prev and str(prev["status"]).upper() in ("PENDING", "UNKNOWN") and st == "FAILED_SAFE" and not clean_detail:
+                raise ValueError("Reconciling PENDING/UNKNOWN to FAILED_SAFE requires a non-empty reconciliation reference in detail.")
             c.execute(
                 "INSERT OR REPLACE INTO receipts VALUES (?,?,?,?,?)",
-                (operation_id, target_hash, st, detail[:300], now),
+                (operation_id, target_hash, st, clean_detail[:300], now),
             )
             row = c.execute("SELECT * FROM receipts WHERE operation_id=?", (operation_id,)).fetchone()
         return dict(row)
@@ -236,7 +257,7 @@ class ProofLedger:
         rev_list = [r.strip() for r in reviewers if r.strip()]
         if len(rev_list) < 2:
             raise ValueError("Blind review requires at least 2 reviewers")
-        bhash, _ = sha256_file_or_text(brief)
+        bhash, _ = sha256_file_or_text(brief, allow_inline=True)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._conn() as c:
             c.execute(
@@ -255,6 +276,8 @@ class ProofLedger:
             rv = c.execute("SELECT * FROM reviews WHERE review_id=?", (review_id,)).fetchone()
             if not rv:
                 raise KeyError(f"Review '{review_id}' not found")
+            if int(rv["revealed"] or 0) == 1:
+                raise PermissionError("REVIEW_ALREADY_REVEALED_IMMUTABLE: cannot overwrite a submission after reveal")
             expected = json.loads(rv["reviewers_json"])
             if reviewer not in expected:
                 raise ValueError(f"Reviewer '{reviewer}' not in quorum {expected}")

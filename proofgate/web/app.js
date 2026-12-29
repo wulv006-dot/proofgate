@@ -24,7 +24,7 @@
   document.querySelectorAll("[data-att]").forEach((btn) => {
     btn.onclick = async () => {
       const t = btn.dataset.att;
-      const res = await post("/api/gate/attest", { release_id: $("#relId").value.trim(), tier: t, evidence: `attestation:${t}:${Date.now()}`, actor: "playground" });
+      const res = await post("/api/gate/attest", { release_id: $("#relId").value.trim(), tier: t, evidence: `inline:playground-note-${t}-${Date.now()}`, actor: "playground" });
       renderTiers(res.data.attestations);
       $("#gateOut").textContent = JSON.stringify(res.data, null, 2);
     };

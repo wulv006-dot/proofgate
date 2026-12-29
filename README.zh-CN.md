@@ -4,9 +4,13 @@
 
 ProofGate 是一个零第三方依赖、MIT 开源的可执行验证账本，把三条经过高强度多模型实战验证的工程纪律固化为 CLI 与 CI 门禁：
 
-1. **六阶证据闸门**：`T1_LOCAL_TEST` → `T2_PR_CI` → `T3_MERGED` → `T4_DEPLOYED_READBACK` → `T5_NATURAL_CYCLE` → `T6_BUSINESS_ACCEPTANCE`。每阶绑定证据文件 SHA-256（篡改即失败），缺任一必选阶在 CI 直接返回退出码 `2`。
-2. **Fail-Closed 幂等操作护栏**：写入操作超时或状态 `UNKNOWN` 时，数学上阻断任何盲目重试（退出码 `3`），强制先只读对账。
-3. **提交-揭示盲审（Commit-Reveal Blind Review）**：多模型独立评审时先各自密封提交 SHA-256，全员交齐前拒绝揭盲（退出码 `4` / HTTP `409`），齐备后自动输出共识、分歧与反证报告。
+> **重名重要提醒**：PyPI 上的 `proofgate` 属于无关的第三方区块链项目，**请勿直接执行 `pip install proofgate`**，仅从本 GitHub 仓库克隆安装。
+>
+> **诚实边界说明**：ProofGate 是**防篡改的证据登记账本**（校验登记文件是否存在、指纹是否变动、是否缺步），**不是语义测谎仪**，不能替代真实的线上回读与人工业务验收。
+
+1. **六阶证据闸门**：`T1_LOCAL_TEST` → `T2_PR_CI` → `T3_MERGED` → `T4_DEPLOYED_READBACK` → `T5_NATURAL_CYCLE` → `T6_BUSINESS_ACCEPTANCE`。必须传入真实存在的证据文件路径（如确需写文字说明，须显式加 `inline:` 前缀），文件不存在直接报错；缺任一必选阶在 CI 返回退出码 `2`。
+2. **Fail-Closed 幂等操作护栏**：写入操作超时或状态 `UNKNOWN` 时阻断盲目重试（退出码 `3`）；从 `UNKNOWN`/`PENDING` 改为 `FAILED_SAFE` 必须填写非空对账凭证说明。
+3. **提交-揭示多模型盲审**：多模型独立评审先各自密封 SHA-256，全员交齐前拒绝揭盲（退出码 `4` / HTTP `409`），**揭盲后拒绝覆盖修改原稿**。
 
 ## 快速上手
 

@@ -22,19 +22,27 @@ class TestProofGate(unittest.TestCase):
             ev1.write_text("ok-v1", encoding="utf-8")
             ledger = ProofLedger(Path(td) / "pg.sqlite")
             ledger.create_gate("rel-1", "T5", "Test release")
+            # Nonexistent file path MUST raise FileNotFoundError!
+            with self.assertRaises(FileNotFoundError):
+                ledger.attest_gate("rel-1", "T1", str(Path(td) / "does-not-exist.log"))
+
             ledger.attest_gate("rel-1", "T1", str(ev1))
-            ledger.attest_gate("rel-1", "T2", "ci-pass")
-            ledger.attest_gate("rel-1", "T3", "merge-sha")
+            ledger.attest_gate("rel-1", "T2", "inline:ci-pass")
+            ledger.attest_gate("rel-1", "T3", "inline:merge-sha")
 
             res = ledger.verify_gate("rel-1")
             self.assertFalse(res["passed"])
             self.assertTrue(res["false_completion_blocked"])
             self.assertEqual(res["missing_tiers"], ["T4_DEPLOYED_READBACK", "T5_NATURAL_CYCLE"])
 
-            ledger.attest_gate("rel-1", "T4", "readback-200")
-            ledger.attest_gate("rel-1", "T5", "cycle-verified")
+            ledger.attest_gate("rel-1", "T4", "inline:readback-200")
+            ledger.attest_gate("rel-1", "T5", "inline:cycle-verified")
             res2 = ledger.verify_gate("rel-1")
             self.assertTrue(res2["passed"])
+
+            # Recreating same release_id without reset=True MUST fail (no stale attestations)
+            with self.assertRaises(ValueError):
+                ledger.create_gate("rel-1", "T5", "Reused ID")
 
             # Tamper ev1 -> verification MUST fail
             ev1.write_text("tampered-v2", encoding="utf-8")
@@ -50,6 +58,10 @@ class TestProofGate(unittest.TestCase):
             blk = ledger.check_receipt("op-1", "h1")
             self.assertFalse(blk["allow_write"])
             self.assertIn("UNKNOWN", blk["reason"])
+
+            # Moving UNKNOWN -> FAILED_SAFE without reconciliation detail MUST fail!
+            with self.assertRaises(ValueError):
+                ledger.record_receipt("op-1", "h1", "FAILED_SAFE", "")
 
             ledger.record_receipt("op-1", "h1", "CONFIRMED", "settled")
             self.assertFalse(ledger.check_receipt("op-1", "h1")["allow_write"])
@@ -72,6 +84,9 @@ class TestProofGate(unittest.TestCase):
             self.assertEqual(len(conv["seals"]), 3)
             self.assertGreaterEqual(len(conv["consensus"]), 2)
             self.assertGreaterEqual(len(conv["counter_evidence"]), 2)
+            # Post-reveal edit MUST be blocked!
+            with self.assertRaises(PermissionError):
+                ledger.submit_review("rv-1", "alpha", "- Rewritten after reveal")
 
     def test_cli_exit_codes(self):
         with tempfile.TemporaryDirectory() as td:
@@ -79,7 +94,7 @@ class TestProofGate(unittest.TestCase):
             r_init = subprocess.run([sys.executable, "-m", "proofgate", "--db", db, "init"], cwd=ROOT, capture_output=True)
             self.assertEqual(r_init.returncode, 0)
             subprocess.run([sys.executable, "-m", "proofgate", "--db", db, "gate", "create", "r1", "--target-tier", "T5"], cwd=ROOT, capture_output=True, check=True)
-            subprocess.run([sys.executable, "-m", "proofgate", "--db", db, "gate", "attest", "r1", "--tier", "T3", "--evidence", "ok"], cwd=ROOT, capture_output=True, check=True)
+            subprocess.run([sys.executable, "-m", "proofgate", "--db", db, "gate", "attest", "r1", "--tier", "T3", "--evidence", "inline:merged"], cwd=ROOT, capture_output=True, check=True)
             r_ver = subprocess.run([sys.executable, "-m", "proofgate", "--db", db, "gate", "verify", "r1"], cwd=ROOT, capture_output=True)
             self.assertEqual(r_ver.returncode, 2)
 
